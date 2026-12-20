@@ -11,11 +11,12 @@ log = getLogger("SABPostProcess")
 
 log.info("SAB post processing started.")
 
-if len(sys.argv) < 8:
-    log.error("Not enough command line parameters specified. Is this being called from SAB?")
-    sys.exit(1)
+# SABnzbd 5.2.0 removed command-line arguments for post-processing scripts.
+path = os.environ.get('SAB_COMPLETE_DIR')
+nzb = os.environ.get('SAB_FILENAME')
+category = os.environ.get('SAB_CAT', '').lower().strip()
 
-# SABnzbd argv:
+# Legacy SABnzbd argv:
 # 1 The final directory of the job (full path)
 # 2 The original name of the NZB file
 # 3 Clean version of the job name (no path info and ".nzb" removed)
@@ -23,6 +24,15 @@ if len(sys.argv) < 8:
 # 5 User-defined category
 # 6 Group that the NZB was posted in e.g. alt.binaries.x
 # 7 Status of post processing. 0 = OK, 1=failed verification, 2=failed unpack, 3=1+2
+# 8 Failure URL (if supported)
+if not path and len(sys.argv) >= 8:
+    path = sys.argv[1]
+    nzb = sys.argv[2]
+    category = sys.argv[5].lower().strip()
+
+if not path or not category:
+    log.error("Missing download directory or category. Is this being called from SAB?")
+    sys.exit(1)
 
 
 def progressOutput(timecode, debug):
@@ -32,9 +42,6 @@ def progressOutput(timecode, debug):
 try:
     settings = ReadSettings()
     categories = [settings.SAB['sb'], settings.SAB['sonarr'], settings.SAB['radarr'], settings.SAB['whisparr'], settings.SAB['sr']] + settings.SAB['bypass']
-    category = str(sys.argv[5]).lower().strip()
-    path = str(sys.argv[1])
-    nzb = str(sys.argv[2])
     path_mapping = settings.SAB['path-mapping']
 
     log.debug("Path: %s." % path)
