@@ -1,4 +1,5 @@
 from __future__ import unicode_literals
+import errno
 import os
 import time
 import json
@@ -2000,6 +2001,17 @@ class MediaProcessor:
         except:
             self.log.exception("Unable to set new file permissions.")
 
+    def _copyOutput(self, src, dst):
+        # A non-POSIX mount can accept the data but reject timestamps or mode bits.
+        shutil.copyfile(src, dst)
+        try:
+            shutil.copystat(src, dst)
+        except OSError as error:
+            if error.errno not in (errno.EPERM, errno.EACCES, errno.ENOTSUP):
+                raise
+            self.log.warning("Copied %s but could not preserve file metadata: %s", dst, error)
+        return dst
+
     # Undo output dir
     def restoreFromOutput(self, inputfile, outputfile):
         if self.settings.output_dir and not self.settings.moveto and os.path.commonpath([self.settings.output_dir, outputfile]) == self.settings.output_dir:
@@ -2011,8 +2023,10 @@ class MediaProcessor:
                 newoutputfile = os.path.join(input_dir, outputfilename)
             self.log.info("Output file is in output_dir %s, moving back to original directory %s." % (self.settings.output_dir, input_dir))
             self.log.debug("New outputfile %s." % (newoutputfile))
+            # Keep the native Windows copy path when a rename is not possible.
+            copy = shutil.copy2 if os.name == 'nt' else self._copyOutput
             try:
-                shutil.move(outputfile, newoutputfile)
+                shutil.move(outputfile, newoutputfile, copy_function=copy)
             except KeyboardInterrupt:
                 raise
             except:
@@ -2020,7 +2034,7 @@ class MediaProcessor:
                 try:
                     if os.path.exists(newoutputfile):
                         self.removeFile(newoutputfile, 0, 0)
-                    shutil.move(outputfile, newoutputfile)
+                    shutil.move(outputfile, newoutputfile, copy_function=copy)
                 except KeyboardInterrupt:
                     raise
                 except:
